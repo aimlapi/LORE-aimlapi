@@ -177,12 +177,19 @@ class LlmConfig(BaseModel):
     mode: a server-side URL chosen by users would reach the server's network.
     `max_output_tokens` (default 8192, 0 for none) caps each reply.
 
+    "aimlapi" (local mode only for now): AI/ML API, one key for many vendors'
+    models at https://api.aimlapi.com/v1 (the address is fixed). The key comes
+    from AIMLAPI_API_KEY or ~/.config/lore/aimlapi.env, never lore.toml.
+    `model` is a catalog id such as "openai/gpt-4.1-mini" (the default);
+    `fast_model` and `max_output_tokens` apply as above.
+
     In multi mode each user's own choice (Account settings) applies instead.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    provider: Literal["gemini", "anthropic", "openai", "openai_compatible"] = "gemini"
+    provider: Literal["gemini", "anthropic", "openai", "openai_compatible",
+                      "aimlapi"] = "gemini"
     model: str = ""
     fast_model: str = ""
     gemini_paid: bool = False

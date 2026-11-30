@@ -12,6 +12,9 @@
   lookup); Claude reads ANTHROPIC_API_KEY or ~/.config/lore/anthropic.env,
   OpenAI reads OPENAI_API_KEY or ~/.config/lore/openai.env (mode 600, one
   line `NAME=...`, like gemini.env).
+- local mode, `provider = "aimlapi"`: AI/ML API at its fixed address, key
+  from AIMLAPI_API_KEY or ~/.config/lore/aimlapi.env (required). Refused in
+  multi mode (providers/aimlapi.py).
 - local mode, `provider = "openai_compatible"`: a self-hosted server at
   `[lore.llm] base_url`. Its key is optional (LORE_LLM_API_KEY or
   ~/.config/lore/llm.env); with none, `key` is NO_KEY, so every "is there a
@@ -39,6 +42,7 @@ from lore.inference.gemini import PROCESSING_PATIENCE, GeminiClient, GeminiKeyFi
 from lore.inference.key_scope import KeyRequired
 from lore.inference.providers import roles
 from lore.inference.providers.base import (
+    AIMLAPI,
     ANTHROPIC,
     GEMINI,
     LABELS,
@@ -48,7 +52,7 @@ from lore.inference.providers.base import (
 )
 
 KEY_VARIABLES = {ANTHROPIC: "ANTHROPIC_API_KEY", OPENAI: "OPENAI_API_KEY",
-                 OPENAI_COMPATIBLE: "LORE_LLM_API_KEY"}
+                 OPENAI_COMPATIBLE: "LORE_LLM_API_KEY", AIMLAPI: "AIMLAPI_API_KEY"}
 # The key file's name, when it is not the provider's: ~/.config/lore/llm.env.
 _KEY_FILE_NAMES = {OPENAI_COMPATIBLE: "llm"}
 # The key of an OpenAI-compatible server that needs none: truthy, so the call
@@ -186,7 +190,7 @@ def credentials(config, explicit: str | None = None, *,
 
 
 def model_for(creds: Credentials, site: str) -> str:
-    """The model id a site uses on Claude or OpenAI."""
+    """The model id a site uses on Claude, OpenAI, AI/ML API or a local server."""
     role = roles.SITES[site].role
     chosen = (creds.fast_model if role == roles.FAST and creds.fast_model else None) \
         or creds.model
@@ -196,6 +200,8 @@ def model_for(creds: Credentials, site: str) -> str:
             raise ValueError(f"{chosen!r} is not one of the Claude models LORE offers"
                              f" ({', '.join(roles.ANTHROPIC_MODELS)})")
         return chosen
+    if creds.provider == AIMLAPI:
+        return chosen or roles.AIMLAPI_DEFAULT
     if not chosen and creds.provider == OPENAI_COMPATIBLE:
         raise ValueError('[lore.llm] provider = "openai_compatible" needs model')
     if not chosen:
@@ -250,6 +256,11 @@ def _build_other(creds: Credentials, config, site: str) -> TextModel:
             base_url=creds.base_url or config.llm.base_url,
             model=model_for(creds, site), concurrency=config.llm.concurrency,
             max_tokens=config.llm.max_output_tokens)
+    if creds.provider == AIMLAPI:
+        from lore.inference.providers.aimlapi import AimlapiTextModel
+        return AimlapiTextModel(creds.key, model=model_for(creds, site),
+                                concurrency=config.processing.llm_concurrency,
+                                max_tokens=config.llm.max_output_tokens)
     raise ValueError(f"unknown provider {creds.provider!r}")
 
 

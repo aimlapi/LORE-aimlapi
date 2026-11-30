@@ -26,11 +26,11 @@ Running LORE yourself: the command line, the local web app, worlds, the kinds of
 
 | Value | Where | Notes |
 |---|---|---|
-| `"gemini"` (**this project's `lore.toml`**) | The remote model `[lore.llm]` picks (Gemini, Claude or OpenAI), one request per chunk | Best measured quality. Needs a key (see below). Embeddings stay local on Ollama |
+| `"gemini"` (**this project's `lore.toml`**) | The remote model `[lore.llm]` picks (Gemini, Claude, OpenAI or AI/ML API), one request per chunk | Best measured quality. Needs a key (see below). Embeddings stay local on Ollama |
 | `"ollama"` (code default) | This machine, qwen2.5:3b | Zero egress; slower and weaker |
 
 Extraction runs in work units of `work_unit_size` chunks (default 10). On
-Claude, OpenAI or a paid Gemini plan up to `[lore.processing] llm_concurrency`
+Claude, OpenAI, AI/ML API or a paid Gemini plan up to `[lore.processing] llm_concurrency`
 (default 4) chunk requests are in flight at once, and the next unit is embedded
 while this one is extracted; free-tier Gemini asks one chunk at a time.
 
@@ -104,6 +104,29 @@ it only while developing.
 
 Packaging a wheel needs `cd web && npm run build` first: the built app in
 `lore/web/static` is what ships.
+
+## AI/ML API
+
+[AI/ML API](https://aimlapi.com) serves many vendors' chat models behind one
+OpenAI-compatible key. To run the remote model steps on it in local mode:
+
+```toml
+[lore.llm]
+provider = "aimlapi"
+# model = "openai/gpt-4.1-mini"   # the default; any chat model id from the catalog
+# fast_model = "..."              # optional: a cheaper model for the short steps
+```
+
+- **Key:** set `AIMLAPI_API_KEY`, or put one line `AIMLAPI_API_KEY=...` in
+  `~/.config/lore/aimlapi.env` (mode 600). Never in `lore.toml`. Keys:
+  https://aimlapi.com/app/keys
+- **Address:** fixed at `https://api.aimlapi.com/v1`; the key goes nowhere else.
+- **Models:** ids from `GET https://api.aimlapi.com/v1/models` with type
+  `openai/chat-completions`. LORE asks for strict JSON (`json_schema`), so pick
+  one that supports structured output.
+- Billed per token to your AI/ML API account, like Claude and OpenAI: LORE
+  shows tokens, not a price, and up to `[lore.processing] llm_concurrency`
+  requests run at once. Not offered in multi-user mode yet.
 
 ## Running fully local
 

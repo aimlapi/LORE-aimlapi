@@ -185,3 +185,12 @@ def suggest_openai_model(ids: list[str]) -> str | None:
 
     best = min(rank(i) for i in chat)
     return max((i for i in chat if rank(i) == best), key=natural)
+
+
+# --- AI/ML API -------------------------------------------------------------------
+
+# Both roles, unless `[lore.llm] model` / `fast_model` say otherwise. From the
+# live catalog (GET https://api.aimlapi.com/v1/models, type
+# openai/chat-completions, with structured_output): cheap, not a reasoning
+# model (so temperature 0 is honoured), and a 1M-token context.
+AIMLAPI_DEFAULT = "openai/gpt-4.1-mini"

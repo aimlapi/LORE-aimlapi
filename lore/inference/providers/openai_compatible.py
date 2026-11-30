@@ -161,6 +161,8 @@ class OpenAICompatibleTextModel:
     """One model on a self-hosted chat-completions server, as a TextModel."""
 
     provider = OPENAI_COMPATIBLE
+    # Where the key comes from, for the message when the server refuses it.
+    KEY_HINT = "LORE_LLM_API_KEY or ~/.config/lore/llm.env"
 
     def __init__(self, api_key: str | None, *, base_url: str, model: str,
                  concurrency: int = 1, max_tokens: int = 8192,
@@ -196,18 +198,18 @@ class OpenAICompatibleTextModel:
         if status in (401, 403):
             return ProviderKeyError(
                 f"HTTP {status}: the server at {self._base_url} refused the key"
-                " (LORE_LLM_API_KEY or ~/.config/lore/llm.env).", provider=OPENAI_COMPATIBLE)
+                f" ({self.KEY_HINT}).", provider=self.provider)
         if status == 429:
             wait = _retry_after(response)
             hint = f" (retry after {wait:g}s)" if wait is not None else ""
             return ProviderQuotaError(f"HTTP 429 from {where}: busy{hint}.",
-                                      provider=OPENAI_COMPATIBLE, retry_after=wait)
+                                      provider=self.provider, retry_after=wait)
         if status >= 500:
             return ProviderUnavailableError(
                 f"HTTP {status} from {where}: the server is overloaded or failing.",
-                provider=OPENAI_COMPATIBLE)
+                provider=self.provider)
         return ProviderError(f"HTTP {status} from {where}: {_server_says(response)}",
-                             provider=OPENAI_COMPATIBLE)
+                             provider=self.provider)
 
     async def _post(self, messages: list[dict], response_format: dict | None) -> httpx.Response:
         body: dict[str, Any] = {"model": self.model, "messages": messages,
@@ -226,7 +228,7 @@ class OpenAICompatibleTextModel:
         except httpx.HTTPError as exc:
             error = ProviderTransportError(
                 f"could not reach {self._base_url} ({type(exc).__name__}). Is the"
-                " server running?", provider=OPENAI_COMPATIBLE)
+                " server running?", provider=self.provider)
             tracing.note_attempt(self.model, ok=False,
                                  latency_s=time.monotonic() - started, error=error)
             raise error from None
@@ -254,25 +256,25 @@ class OpenAICompatibleTextModel:
             self.last_model = self.model
             raise ProviderOutputError(f"{self.model} sent a reply that is not a chat"
                                       " completion", response.text[:2000], self.model,
-                                      provider=OPENAI_COMPATIBLE) from None
+                                      provider=self.provider) from None
         usage = payload.get("usage") if isinstance(payload, dict) else None
         if isinstance(usage, dict):
             tokens_in = int(usage.get("prompt_tokens") or 0)
             tokens_out = int(usage.get("completion_tokens") or 0)
             self.input_tokens += tokens_in
             self.output_tokens += tokens_out
-            key_scope.note_usage(OPENAI_COMPATIBLE, self.model, tokens_in, tokens_out)
+            key_scope.note_usage(self.provider, self.model, tokens_in, tokens_out)
             if self._on_usage is not None:
-                self._on_usage(OPENAI_COMPATIBLE, self.model, tokens_in, tokens_out)
+                self._on_usage(self.provider, self.model, tokens_in, tokens_out)
         self.last_model = self.model
         if choice.get("finish_reason") == "length":
             raise ProviderOutputError(
                 f"{self.model} stopped before finishing (length): the server's context"
                 " or output limit is too small for this request", text, self.model,
-                provider=OPENAI_COMPATIBLE)
+                provider=self.provider)
         if not _clean(text):
             raise ProviderOutputError(f"{self.model} returned an empty answer",
-                                      text, self.model, provider=OPENAI_COMPATIBLE)
+                                      text, self.model, provider=self.provider)
         return text
 
     # --- TextModel --------------------------------------------------------------
@@ -313,7 +315,7 @@ class OpenAICompatibleTextModel:
             raise ProviderOutputError(
                 f"{self.model} returned output that is not a valid {schema.__name__}"
                 f" JSON object, twice ({_short_error(exc)}). Raw start: {text[:200]!r}",
-                text, self.model, provider=OPENAI_COMPATIBLE) from exc
+                text, self.model, provider=self.provider) from exc
 
     async def aclose(self) -> None:
         await self._client.aclose()
